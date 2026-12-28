@@ -132,6 +132,9 @@
                         <ToggleSwitch x:Name="LlmToggle" FontSize="18"
                                   Header="IA local (NPU) para los documentos que las reglas no logran clasificar"
                                   OnContent="Sí" OffContent="No"/>
+                        <ToggleSwitch x:Name="LearnToggle" FontSize="18"
+                                  Header="Aprender de mis correcciones"
+                                  OnContent="Sí" OffContent="No"/>
                         <ToggleSwitch x:Name="BackupToggle" FontSize="18"
                                   Header="Copia de seguridad antes de organizar"
                                   OnContent="Sí (usa espacio en disco)" OffContent="No"/>
@@ -170,6 +173,8 @@
                         <Button Content="Abrir papelera" Click="OpenTrash_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
                         <Button Content="Vaciar papelera ahora" Click="EmptyTrash_Click"
+                            MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
+                        <Button Content="Olvidar lo aprendido" Click="ForgetLearned_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
                         <Button Content="Volver al inicio" Click="BackHome_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
