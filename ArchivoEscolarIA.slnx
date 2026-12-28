@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="ArchivoEscolar.Desktop/ArchivoEscolar.Desktop.csproj" Id="784c9305-8250-4e01-95e8-f2d5cb9dadae">
+      <Platform Project="x64" />
+      <Deploy />
+    </Project>
+    <Project Path="src/ArchivoEscolar.Cli/ArchivoEscolar.Cli.csproj" />
+    <Project Path="src/ArchivoEscolar.Core/ArchivoEscolar.Core.csproj" />
+  </Folder>
+</Solution>

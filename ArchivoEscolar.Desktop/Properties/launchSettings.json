@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "ArchivoEscolar.Desktop (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "ArchivoEscolar.Desktop (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
