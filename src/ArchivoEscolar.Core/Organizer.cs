@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -29,6 +29,8 @@ public class Proposal
     public bool Approved { get; set; } = true;
     public long SizeBytes { get; set; }
     public DateTime Modified { get; set; }
+    public string OriginalCategory { get; set; } = "";
+    public string Signature { get; set; } = "";
 
     public bool IsTrash => Category == OrganizerConfig.TrashCategory;
     public bool CanEdit => DuplicateOf == null;
@@ -94,6 +96,7 @@ public class Organizer
         IProgress<(int Done, int Total)>? progress, CancellationToken ct)
     {
         DocumentAnalyzer.ResetLlmBudget();
+        AiStats.Reset();
         if (!Directory.Exists(folder)) return new();
 
         var cfg = OrganizerConfig.Current;
@@ -137,6 +140,8 @@ public class Organizer
                 {
                     SourcePath = file,
                     Category = r.Category,
+                    OriginalCategory = r.Category,
+                    Signature = r.Signature,
                     IsTemplate = r.IsEmptyTemplate,
                     Confidence = r.Confidence,
                     Reason = r.Reason,
@@ -202,6 +207,12 @@ public class Organizer
         var skip = new HashSet<Proposal>();
         using var cache = AnalysisCache.Open();
 
+        if (cfg.LearnFromCorrections)
+        {
+            try { Learned.RecordCorrections(items); }
+            catch (Exception ex) { AppLog.Write("No se pudieron guardar las correcciones", ex); }
+        }
+
         var candidates = items.Where(p => p.DuplicateOf == null && p.Approved).ToList();
         if (cfg.BackupBeforeOrganize && candidates.Count > 0)
             BackupFirst(candidates, batch, cfg, progress, ct, failures, skip);
@@ -246,10 +257,12 @@ public class Organizer
                     File.Move(p.SourcePath, dest);
                     try { cache?.Move(p.SourcePath, dest); } catch { }
                     if (isTrash) trashed++; else moved++;
+                    if (cfg.DebugDelayMs > 0) Thread.Sleep(cfg.DebugDelayMs);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     failures.Add(new FailedItem(p.FileName, ReasonFor(ex)));
+                    AppLog.Write("No se pudo mover " + p.FileName, ex);
                 }
             }
         }
@@ -479,6 +492,9 @@ public class Organizer
         r.AppendLine($"Confianza baja: {list.Count(p => p.Confidence == "Baja")}");
         r.AppendLine($"Sugeridos por IA: {list.Count(p => p.Reason.Contains("IA local"))}");
         r.AppendLine($"Enviados a la papelera: {list.Count(p => p.IsTrash)}");
+        string aiSummary = AiStats.Summary();
+        if (aiSummary.Length > 0) r.AppendLine(aiSummary + ".");
+        r.AppendLine($"Correcciones aprendidas: {Learned.Count}");
         r.AppendLine();
         r.AppendLine("Por categoría (total / plantillas / confianza baja):");
         foreach (var g in list.GroupBy(p => p.Category).OrderBy(g => g.Key))

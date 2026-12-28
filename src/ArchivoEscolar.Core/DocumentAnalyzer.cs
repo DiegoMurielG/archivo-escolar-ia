@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
@@ -12,9 +12,35 @@ public record AnalysisResult(
     int Score,
     bool IsEmptyTemplate,
     string Confidence,
-    string Reason);
+    string Reason,
+    string Signature = "");
 
 public record ExtractedDoc(string Text, int DataRows, string ReadNote, bool UsedOcr);
+
+public static class AiStats
+{
+    private static int _llmCalls, _llmCached, _ocrCalls;
+    private static long _llmMs, _ocrMs;
+
+    public static void Reset()
+    {
+        _llmCalls = 0; _llmCached = 0; _ocrCalls = 0;
+        _llmMs = 0; _ocrMs = 0;
+    }
+
+    public static void AddLlm(long ms) { Interlocked.Increment(ref _llmCalls); Interlocked.Add(ref _llmMs, ms); }
+    public static void AddLlmCached() => Interlocked.Increment(ref _llmCached);
+    public static void AddOcr(long ms) { Interlocked.Increment(ref _ocrCalls); Interlocked.Add(ref _ocrMs, ms); }
+
+    public static string Summary()
+    {
+        var parts = new List<string>();
+        if (_llmCalls > 0) parts.Add($"IA local: {_llmCalls} consultas, {_llmMs / 1000.0 / _llmCalls:0.0} s en promedio");
+        if (_llmCached > 0) parts.Add($"{_llmCached} respuestas de la IA ya recordadas");
+        if (_ocrCalls > 0) parts.Add($"OCR: {_ocrCalls} documentos, {_ocrMs / 1000.0 / _ocrCalls:0.0} s en promedio");
+        return string.Join(". ", parts);
+    }
+}
 
 public static class DocumentAnalyzer
 {
@@ -25,6 +51,35 @@ public static class DocumentAnalyzer
     private static readonly HashSet<string> ImageExts = new() { ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp" };
 
     public static Func<string, string, IReadOnlyList<string>, IReadOnlyList<string>, int?>? LlmProvider { get; set; }
+
+    private static readonly object OcrLock = new();
+    private static readonly object LlmLock = new();
+
+    private static string? CallOcr(string path, int pages)
+    {
+        var provider = OcrProvider;
+        if (provider == null) return null;
+        lock (OcrLock)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { return provider(path, pages); }
+            catch (Exception ex) { AppLog.Write("OCR falló: " + path, ex); return null; }
+            finally { AiStats.AddOcr(sw.ElapsedMilliseconds); }
+        }
+    }
+
+    private static int? CallLlm(string fileName, string text, IReadOnlyList<string> names, IReadOnlyList<string> hints)
+    {
+        var provider = LlmProvider;
+        if (provider == null) return null;
+        lock (LlmLock)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { return provider(fileName, text, names, hints); }
+            catch (Exception ex) { AppLog.Write("La IA falló con: " + fileName, ex); return null; }
+            finally { AiStats.AddLlm(sw.ElapsedMilliseconds); }
+        }
+    }
 
     private static int _llmUsed;
     public static void ResetLlmBudget() => Interlocked.Exchange(ref _llmUsed, 0);
@@ -41,6 +96,7 @@ public static class DocumentAnalyzer
                             Encoding.UTF8.GetBytes(string.Join("|", options.Select(c => c.Name + ":" + c.Description)) + "|prompt2")))[..16];
 
             int? idx = cache?.GetLlm(path, size, mtime, sig);
+            if (idx != null) AiStats.AddLlmCached();
             if (idx == null)
             {
                 if (Interlocked.Increment(ref _llmUsed) > cfg.LlmMaxDocs) return basic;
@@ -48,7 +104,7 @@ public static class DocumentAnalyzer
                 var hints = options.Select(c => !string.IsNullOrWhiteSpace(c.Description)
                                             ? c.Description
                                             : "palabras típicas: " + string.Join(", ", c.Keywords.OrderByDescending(k => k.Value).Take(6).Select(k => k.Key))).ToList();
-                idx = LlmProvider(Path.GetFileName(path), doc.Text, names, hints);
+                idx = CallLlm(Path.GetFileName(path), doc.Text, names, hints);
                 if (idx == null) return basic;
                 cache?.PutLlm(path, size, mtime, sig, idx.Value);
             }
@@ -58,6 +114,7 @@ public static class DocumentAnalyzer
         }
         catch { return basic; }
     }
+
     public static AnalysisResult Analyze(string path, OrganizerConfig? config = null, AnalysisCache? cache = null)
     {
         var cfg = config ?? OrganizerConfig.Current;
@@ -85,10 +142,22 @@ public static class DocumentAnalyzer
                 try { cache.Put(path, size, mtime, ocr, doc); } catch { }
             }
         }
-        var result = Classify(path, doc, cfg);
+
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        string sig = Learned.MakeSignature(path, doc.Text);
+        var result = Classify(path, doc, cfg) with { Signature = sig };
+
+        if (cfg.LearnFromCorrections)
+        {
+            var hit = Learned.Find(sig, ext);
+            if (hit != null && cfg.Categories.Any(c => c.Name == hit.Value.Category))
+                return result with { Category = hit.Value.Category, Confidence = "Alta", Reason = "Aprendido de tus correcciones" };
+        }
+
         if (result.Category == cfg.PendingCategory && cfg.UseLlm && LlmProvider != null
             && doc.Text.Trim().Length >= 30)
-            result = TryLlm(path, doc, cfg, result, cache, size, mtime);
+            result = TryLlm(path, doc, cfg, result, cache, size, mtime) with { Signature = sig };
+
         return result;
     }
 
@@ -108,7 +177,7 @@ public static class DocumentAnalyzer
                     text = ReadPdf(path);
                     if (cfg.UseOcr && OcrProvider != null && text.Trim().Length < 40)
                     {
-                        string? o = OcrProvider(path, Math.Max(1, cfg.OcrMaxPages));
+                        string? o = CallOcr(path, Math.Max(1, cfg.OcrMaxPages));
                         if (!string.IsNullOrWhiteSpace(o)) { text = o; usedOcr = true; }
                     }
                     break;
@@ -122,7 +191,7 @@ public static class DocumentAnalyzer
                 default:
                     if (ImageExts.Contains(ext) && cfg.UseOcr && OcrProvider != null)
                     {
-                        string? o = OcrProvider(path, 1);
+                        string? o = CallOcr(path, 1);
                         if (!string.IsNullOrWhiteSpace(o)) { text = o; usedOcr = true; }
                         else readNote = "No se pudo leer el texto de la imagen; se usó el nombre del archivo";
                     }
@@ -218,7 +287,6 @@ public static class DocumentAnalyzer
             sb.AppendLine(ws.Name);
             var used = ws.RangeUsed();
             if (used == null) continue;
-            int rowCount = used.RowCount();
             int headerRows = 0;
             foreach (var row in used.Rows())
             {
@@ -270,6 +338,7 @@ public static class DocumentAnalyzer
         }
         return (sb.ToString(), dataRows);
     }
+
     private static string ReadPowerPoint(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);

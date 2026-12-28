@@ -1,4 +1,4 @@
-﻿using System.Text.Encodings.Web;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace ArchivoEscolar.Core;
@@ -32,6 +32,8 @@ public class OrganizerConfig
     public int TrashRetentionDays { get; set; } = 30;
     public int LlmMaxDocs { get; set; } = 500;
     public int OcrMaxPages { get; set; } = 1;
+    public bool LearnFromCorrections { get; set; } = true;
+    public int DebugDelayMs { get; set; } = 0;
     public List<CategoryRule> Categories { get; set; } = new();
 
     private static readonly JsonSerializerOptions Opts = new()
@@ -75,7 +77,12 @@ public class OrganizerConfig
         if (File.Exists(ConfigPath))
         {
             try { return Read(ConfigPath); }
-            catch (Exception ex) { LastLoadError = ex.Message; return Default(); }
+            catch (Exception ex)
+            {
+                LastLoadError = ex.Message;
+                AppLog.Write("El archivo de reglas no se pudo leer", ex);
+                return Default();
+            }
         }
         var d = Default();
         d.Save();
@@ -116,7 +123,7 @@ public class OrganizerConfig
     }
 
     public OrganizerConfig Clone() =>
-    JsonSerializer.Deserialize<OrganizerConfig>(ToJson(), Opts)!;
+        JsonSerializer.Deserialize<OrganizerConfig>(ToJson(), Opts)!;
 
     public static void SetCurrent(OrganizerConfig c)
     {
@@ -135,6 +142,7 @@ public class OrganizerConfig
         lock (Lock) { _current = c; }
         LastLoadError = null;
     }
+
     public static void ResetToDefault()
     {
         var d = Default();
