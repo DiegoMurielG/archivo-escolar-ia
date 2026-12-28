@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -30,6 +30,19 @@ namespace ArchivoEscolar.Desktop
         public App()
         {
             InitializeComponent();
+
+            UnhandledException += (s, e) =>
+            {
+                ArchivoEscolar.Core.AppLog.Write("Error no controlado", e.Exception);
+                e.Handled = true;
+            };
+            System.AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                ArchivoEscolar.Core.AppLog.Write("Error fatal", e.ExceptionObject as System.Exception);
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) =>
+            {
+                ArchivoEscolar.Core.AppLog.Write("Error en segundo plano", e.Exception);
+                e.SetObserved();
+            };
         }
 
         /// <summary>

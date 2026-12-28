@@ -214,7 +214,8 @@ namespace ArchivoEscolar.Desktop
                 ? $"{_plan.Count} documentos cambiarían de carpeta con las reglas actuales."
                 : $"Encontramos {_plan.Count} documentos. " +
                   (needReview > 0 ? $"{needReview} necesitan tu revisión (marcados con ⚠). " : "Todo se ve claro. ") +
-                  (ai > 0 ? $"{ai} fueron clasificados por la IA local." : "");
+                  (ai > 0 ? $"{ai} fueron clasificados por la IA local. " : "") +
+                    (AiStats.Summary().Length > 0 ? $"({AiStats.Summary()})" : "");
 
             RefreshReviewList();
             ShowPanel(ReviewPanel);
@@ -385,6 +386,7 @@ namespace ArchivoEscolar.Desktop
             OcrToggle.IsOn = cfg.UseOcr;
             CacheToggle.IsOn = cfg.UseCache;
             LlmToggle.IsOn = cfg.UseLlm;
+            LearnToggle.IsOn = cfg.LearnFromCorrections;
             BackupToggle.IsOn = cfg.BackupBeforeOrganize;
             TrashToggle.IsOn = cfg.TrashOldFiles;
             TrashYearBox.Value = cfg.TrashUpToYear;
@@ -406,6 +408,7 @@ namespace ArchivoEscolar.Desktop
                 cfg.TrashOldFiles = TrashToggle.IsOn;
                 if (!double.IsNaN(TrashYearBox.Value)) cfg.TrashUpToYear = (int)TrashYearBox.Value;
                 if (!double.IsNaN(TrashDaysBox.Value)) cfg.TrashRetentionDays = (int)TrashDaysBox.Value;
+                cfg.LearnFromCorrections = LearnToggle.IsOn;
                 cfg.Save();
                 await ShowMessage("Configuración", "Cambios guardados.");
             }
@@ -855,6 +858,7 @@ namespace ArchivoEscolar.Desktop
 
         private void ShowError(string message, Exception exception)
         {
+            AppLog.Write(message, exception);
             StatusText.Text = message;
             System.Diagnostics.Debug.WriteLine(exception.ToString());
         }
