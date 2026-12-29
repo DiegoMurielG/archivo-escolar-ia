@@ -172,7 +172,9 @@
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
                     <Button Content="Estado de IA y OCR" Click="OcrStatus_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
-                    <Button Content="Probar lectura de un documento escaneado" Click="OcrTest_Click"
+                        <Button Content="Diagnóstico de una carpeta (sin mover nada)" Click="Diagnostic_Click"
+                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
+                        <Button Content="Probar lectura de un documento escaneado" Click="OcrTest_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
                     <Button Content="Borrar memoria de análisis" Click="ClearCache_Click"
                             MinHeight="56" FontSize="20" HorizontalAlignment="Stretch"/>
