@@ -135,6 +135,12 @@
                         <ToggleSwitch x:Name="LearnToggle" FontSize="18"
                                   Header="Aprender de mis correcciones"
                                   OnContent="Sí" OffContent="No"/>
+                        <ToggleSwitch x:Name="AutoToggle" FontSize="18"
+                                      Header="Organizar automáticamente los documentos nuevos (con la app abierta)"
+                                      OnContent="Sí" OffContent="No"/>
+                        <NumberBox x:Name="AutoSecondsBox" FontSize="18" Minimum="5" Maximum="600"
+                                   SpinButtonPlacementMode="Inline"
+                                   Header="Segundos de espera sin cambios antes de organizar"/>
                         <ToggleSwitch x:Name="BackupToggle" FontSize="18"
                                   Header="Copia de seguridad antes de organizar"
                                   OnContent="Sí (usa espacio en disco)" OffContent="No"/>
