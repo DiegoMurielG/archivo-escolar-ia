@@ -34,6 +34,8 @@ public class OrganizerConfig
     public int OcrMaxPages { get; set; } = 1;
     public bool LearnFromCorrections { get; set; } = true;
     public int DebugDelayMs { get; set; } = 0;
+    public bool AutoOrganize { get; set; } = false;
+    public int AutoOrganizeQuietSeconds { get; set; } = 30;
     public List<CategoryRule> Categories { get; set; } = new();
 
     private static readonly JsonSerializerOptions Opts = new()

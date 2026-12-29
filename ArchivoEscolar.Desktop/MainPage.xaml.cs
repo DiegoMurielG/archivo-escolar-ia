@@ -387,6 +387,8 @@ namespace ArchivoEscolar.Desktop
             CacheToggle.IsOn = cfg.UseCache;
             LlmToggle.IsOn = cfg.UseLlm;
             LearnToggle.IsOn = cfg.LearnFromCorrections;
+            AutoToggle.IsOn = cfg.AutoOrganize;
+            AutoSecondsBox.Value = cfg.AutoOrganizeQuietSeconds;
             BackupToggle.IsOn = cfg.BackupBeforeOrganize;
             TrashToggle.IsOn = cfg.TrashOldFiles;
             TrashYearBox.Value = cfg.TrashUpToYear;
@@ -409,7 +411,10 @@ namespace ArchivoEscolar.Desktop
                 if (!double.IsNaN(TrashYearBox.Value)) cfg.TrashUpToYear = (int)TrashYearBox.Value;
                 if (!double.IsNaN(TrashDaysBox.Value)) cfg.TrashRetentionDays = (int)TrashDaysBox.Value;
                 cfg.LearnFromCorrections = LearnToggle.IsOn;
+                cfg.AutoOrganize = AutoToggle.IsOn;
+                if (!double.IsNaN(AutoSecondsBox.Value)) cfg.AutoOrganizeQuietSeconds = (int)AutoSecondsBox.Value;
                 cfg.Save();
+                if (cfg.AutoOrganize) AutoKick();
                 await ShowMessage("Configuración", "Cambios guardados.");
             }
             catch (Exception ex) { ShowError("No se pudo guardar la configuración.", ex); }
@@ -645,6 +650,7 @@ namespace ArchivoEscolar.Desktop
                 _watcher.Renamed += (s, e) => ScheduleCountRefresh();
 
                 RefreshPendingCount();
+                StartAuto();
             }
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.ToString()); }
         }
