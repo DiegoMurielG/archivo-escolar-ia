@@ -49,6 +49,7 @@ namespace ArchivoEscolar.Desktop
                         "El archivo de reglas tiene un error y se usan las reglas originales por ahora. " +
                         "Tu archivo no se modificó. Detalle: " + OrganizerConfig.LastLoadError);
                 await CheckInterruptedAsync();
+                await ShowWelcomeIfFirstRunAsync();
                 _ = PurgeTrashAsync();
             }
             catch (Exception ex)
